@@ -1,0 +1,4 @@
+Traceback (most recent call last):
+  File "D:\a\ppocrv6-ncnn-pot\ppocrv6-ncnn-pot\tts\exe\package_plugins.py", line 30, in <module>
+    raise FileNotFoundError("pot_tts_engine.exe not found in build or parent/build")
+FileNotFoundError: pot_tts_engine.exe not found in build or parent/build
