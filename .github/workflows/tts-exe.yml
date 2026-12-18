@@ -1,12 +1,12 @@
-name: Build Pot TTS EXE Plugins
+name: Build Pot TTS Engine EXE
 
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths-ignore:
-      - msvc-build-error.txt
-      - package-error.txt
+    paths:
+      - 'tts/exe/**'
+      - '.github/workflows/tts-exe.yml'
 
 permissions:
   contents: write
@@ -30,74 +30,16 @@ jobs:
           New-Item -ItemType Directory -Force -Path sherpa-sdk | Out-Null
           tar -xjf sherpa-sdk.tar.bz2 -C sherpa-sdk
 
-      - name: Download TTS models
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path tts\matcha,tts\kokoro | Out-Null
-          $matcha = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2"
-          $vocos = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx"
-          $kokoro = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2"
-          Invoke-WebRequest -Uri $matcha -OutFile matcha.tar.bz2 -UseBasicParsing
-          Invoke-WebRequest -Uri $vocos -OutFile tts\matcha\vocos-16khz-univ.onnx -UseBasicParsing
-          Invoke-WebRequest -Uri $kokoro -OutFile kokoro.tar.bz2 -UseBasicParsing
-          New-Item -ItemType Directory -Force -Path tts\matcha\extract,tts\kokoro\extract | Out-Null
-          tar -xjf matcha.tar.bz2 -C tts\matcha\extract
-          tar -xjf kokoro.tar.bz2 -C tts\kokoro\extract
-          Move-Item -LiteralPath tts\matcha\extract\matcha-icefall-zh-en -Destination tts\matcha\matcha-icefall-zh-en -Force
-          Move-Item -LiteralPath tts\kokoro\extract\kokoro-int8-multi-lang-v1_1 -Destination tts\kokoro\kokoro-int8-multi-lang-v1_1 -Force
-
       - name: Compile engine with MSVC
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          Write-Host "SDK=$sdk"
-          Get-ChildItem -LiteralPath "$sdk\lib" | Select-Object Name,Length | Format-Table
-          New-Item -ItemType Directory -Force -Path build | Out-Null
-          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib" 2>&1 | Tee-Object -FilePath msvc-build.log
-          if ($LASTEXITCODE -ne 0) {
-            Get-Content msvc-build.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            Copy-Item msvc-build.log msvc-build-error.txt -Force
-            git config user.email "build@example.com"
-            git config user.name "gha-build"
-            git add msvc-build-error.txt
-            git commit -m "Save MSVC compile error"
-            git push
-            exit $LASTEXITCODE
-          }
+          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item pot_tts_engine.exe | Select-Object FullName,Length
 
-      - name: Upload MSVC log
-        if: always()
+      - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
-          name: msvc-build-log
-          path: msvc-build.log
-
-      - name: Build plugin packages
-        shell: pwsh
-        run: |
-          python tts/exe/package_plugins.py 2>&1 | Tee-Object -FilePath package.log
-          if ($LASTEXITCODE -ne 0) {
-            Get-Content package.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            git config user.email "build@example.com"
-            git config user.name "gha-build"
-            Copy-Item package.log package-error.txt -Force
-            git add package-error.txt
-            git commit -m "Save package error"
-            git push
-            exit $LASTEXITCODE
-          }
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: tts-exe-plugins
-          path: plugin.com.custom.*.potext
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: tts-exe-v0.2
-          name: Pot TTS EXE Plugins
-          files: plugin.com.custom.*.potext
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: pot-tts-engine-exe
+          path: pot_tts_engine.exe
