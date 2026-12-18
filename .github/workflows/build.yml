@@ -2,8 +2,6 @@ name: Build PP-OCRv6 ncnn Pot Plugin
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
 
 permissions:
   contents: write

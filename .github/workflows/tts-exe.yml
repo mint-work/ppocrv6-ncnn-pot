@@ -42,8 +42,10 @@ jobs:
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          cmake -S exe -B build -A x64 "-DSHERPA_ONNX_ROOT=$sdk"
-          cmake --build build --config Release --parallel
+          cmake -S exe -B build -A x64 "-DSHERPA_ONNX_ROOT=$sdk" 2>&1 | Tee-Object -FilePath cmake-config.log
+          if ($LASTEXITCODE -ne 0) { Get-Content cmake-config.log; exit $LASTEXITCODE }
+          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath cmake-build.log
+          if ($LASTEXITCODE -ne 0) { Get-Content cmake-build.log; exit $LASTEXITCODE }
 
       - name: Build plugin packages
         shell: pwsh
