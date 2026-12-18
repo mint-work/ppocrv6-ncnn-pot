@@ -47,8 +47,11 @@ jobs:
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
+          Write-Host "SDK=$sdk"
+          Get-ChildItem -LiteralPath "$sdk\lib" | Select-Object Name,Length | Format-Table
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          cl /std:c++17 /EHsc /utf-8 /O2 /I "$sdk\include" exe\pot_tts_engine.cpp /Fe:build\pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
+          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:build\pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build plugin packages
         shell: pwsh
