@@ -56,3 +56,12 @@ jobs:
         with:
           name: pot-tts-engine-exe
           path: pot_tts_engine.exe
+
+      - name: Publish EXE to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tts-engine-exe
+          name: Pot TTS Engine EXE
+          files: pot_tts_engine.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
