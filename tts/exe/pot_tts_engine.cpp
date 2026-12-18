@@ -11,16 +11,16 @@ static std::string Base64Decode(const std::string &input) {
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   std::string out;
   int value = 0;
-  int bits = -6;
+  int bits = 0;
   for (unsigned char c : input) {
     if (c == '=') break;
     std::size_t pos = table.find(static_cast<char>(c));
     if (pos == std::string::npos) continue;
     value = (value << 6) | static_cast<int>(pos);
     bits += 6;
-    if (bits >= 0) {
-      out.push_back(static_cast<char>((value >> bits) & 0xff));
+    if (bits >= 8) {
       bits -= 8;
+      out.push_back(static_cast<char>((value >> bits) & 0xff));
     }
   }
   return out;
