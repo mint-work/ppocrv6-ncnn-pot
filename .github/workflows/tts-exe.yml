@@ -53,7 +53,7 @@ jobs:
           Write-Host "SDK=$sdk"
           Get-ChildItem -LiteralPath "$sdk\lib" | Select-Object Name,Length | Format-Table
           New-Item -ItemType Directory -Force -Path build | Out-Null
-          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:build\pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib" 2>&1 | Tee-Object -FilePath msvc-build.log
+          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib" 2>&1 | Tee-Object -FilePath msvc-build.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content msvc-build.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
             Copy-Item msvc-build.log msvc-build-error.txt -Force

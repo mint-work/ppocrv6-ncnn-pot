@@ -24,7 +24,7 @@ RUNTIME = [
 ]
 TEMPLATE = (TTS_ROOT / "main.js.template").read_text(encoding="utf-8")
 
-exe_candidates = [ROOT / "build" / "pot_tts_engine.exe", ROOT.parent / "build" / "pot_tts_engine.exe", TTS_ROOT.parent / "build" / "pot_tts_engine.exe"]
+exe_candidates = [ROOT / "build" / "pot_tts_engine.exe", ROOT.parent / "build" / "pot_tts_engine.exe", TTS_ROOT.parent / "build" / "pot_tts_engine.exe", ROOT / "pot_tts_engine.exe"]
 EXE = next((p for p in exe_candidates if p.exists()), None)
 if EXE is None:
     raise FileNotFoundError("pot_tts_engine.exe not found in build or parent/build")
