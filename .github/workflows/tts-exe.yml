@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
+          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" tts\exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item pot_tts_engine.exe | Select-Object FullName,Length
 
