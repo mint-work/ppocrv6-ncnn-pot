@@ -104,8 +104,8 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  int ok = SherpaOnnxWriteWave(output.c_str(), audio->samples, audio->n,
-                               audio->sample_rate);
+  int ok = SherpaOnnxWriteWave(audio->samples, audio->n, audio->sample_rate,
+                               output.c_str());
   SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio);
   SherpaOnnxDestroyOfflineTts(tts);
   if (!ok) {
