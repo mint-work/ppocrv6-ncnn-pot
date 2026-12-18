@@ -1,0 +1,14 @@
+{
+  "id": "plugin.com.custom.ppocrv6ncnn",
+  "plugin_type": "recognize",
+  "icon": "icon.svg",
+  "display": "PP-OCRv6 ncnn Tiny",
+  "homepage": "https://github.com/Avafly/PaddleOCR-ncnn-CPP",
+  "needs": [],
+  "language": {
+    "auto": "chinese",
+    "zh_cn": "chinese",
+    "zh_tw": "chinese",
+    "en": "en"
+  }
+}

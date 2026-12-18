@@ -1,0 +1,180 @@
+name: Build PP-OCRv6 ncnn Pot Plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout OCR source
+        uses: actions/checkout@v4
+        with:
+          repository: Avafly/PaddleOCR-ncnn-CPP
+          ref: v0.3.1
+          path: source
+
+      - name: Download model archive
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/Avafly/PaddleOCR-ncnn-CPP/releases/download/v0.3.1/archive.tar.gz" -OutFile "models.tar.gz" -UseBasicParsing
+          New-Item -ItemType Directory -Force -Path "models_extract" | Out-Null
+          tar -xzf models.tar.gz -C models_extract
+
+      - name: Install vcpkg dependencies
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install opencv4:x64-windows ncnn:x64-windows
+
+      - name: Configure and build OCR engine
+        shell: pwsh
+        run: |
+          cmake -S source -B build -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel
+
+      - name: Package Pot plugin
+        shell: pwsh
+        run: |
+          $pluginId = "plugin.com.custom.ppocrv6ncnn"
+          $stage = Join-Path $pwd "stage\$pluginId"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          Copy-Item "build\Release\main.exe" (Join-Path $stage "ocr.exe") -Force
+
+          $modelSrc = "models_extract\PaddleOCR-ncnn-CPP\models"
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage "models") | Out-Null
+          Copy-Item "$modelSrc\PP_OCRv6_tiny_det.param" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\PP_OCRv6_tiny_det.bin" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\PP_OCRv6_tiny_rec.param" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\PP_OCRv6_tiny_rec.bin" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\PP_LCNet_x0_25_textline_ori.param" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\PP_LCNet_x0_25_textline_ori.bin" (Join-Path $stage "models") -Force
+          Copy-Item "$modelSrc\ppocr_keys_v6_tiny.txt" (Join-Path $stage "models") -Force
+
+          $vcpkgBin = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\bin"
+          Get-ChildItem -LiteralPath $vcpkgBin -Filter "*.dll" -File | Copy-Item -Destination $stage -Force
+
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (Test-Path -LiteralPath $vswhere) {
+            $vsPath = & $vswhere -latest -property installationPath
+            $crt = Get-ChildItem -LiteralPath "$vsPath\VC\Redist\MSVC" -Directory -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending |
+              ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+              Where-Object { Test-Path -LiteralPath $_ } |
+              Select-Object -First 1
+            if ($crt) {
+              Get-ChildItem -LiteralPath $crt -Filter "*.dll" -File | Copy-Item -Destination $stage -Force
+            }
+          }
+
+          @'
+          {
+            "id": "plugin.com.custom.ppocrv6ncnn",
+            "plugin_type": "recognize",
+            "icon": "icon.svg",
+            "display": "PP-OCRv6 ncnn Tiny",
+            "homepage": "https://github.com/Avafly/PaddleOCR-ncnn-CPP",
+            "needs": [],
+            "language": {
+              "auto": "chinese",
+              "zh_cn": "chinese",
+              "zh_tw": "chinese",
+              "en": "en"
+            }
+          }
+          '@ | Set-Content (Join-Path $stage "info.json") -Encoding UTF8
+
+          @'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#2563eb"/><path d="M14 20h36v24H14z" fill="none" stroke="#fff" stroke-width="4"/><path d="M20 30h24M20 37h16" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
+          '@ | Set-Content (Join-Path $stage "icon.svg") -Encoding UTF8
+
+          @'
+          {
+            "save": false,
+            "det": {
+              "infer_threads": -1,
+              "model_path": "models/PP_OCRv6_tiny_det",
+              "padding": 0,
+              "max_side_len": 768,
+              "box_thres": 0.45,
+              "bitmap_thres": 0.2,
+              "unclip_ratio": 1.4,
+              "fp16": false
+            },
+            "cls": {
+              "infer_threads": 1,
+              "reco_threads": -1,
+              "model_path": "models/PP_LCNet_x0_25_textline_ori",
+              "enable": false,
+              "most_angle": true,
+              "fp16": false
+            },
+            "rec": {
+              "infer_threads": 1,
+              "reco_threads": -1,
+              "model_path": "models/PP_OCRv6_tiny_rec",
+              "keys_path": "models/ppocr_keys_v6_tiny.txt",
+              "fp16": false
+            }
+          }
+          '@ | Set-Content (Join-Path $stage "config_tiny.json") -Encoding UTF8
+
+          @'
+          async function recognize(_base64, lang, options) {
+              const { run, cacheDir, pluginDir } = options.utils;
+
+              const result = await run(`${pluginDir}/ocr.exe`, [
+                  `${pluginDir}/config_tiny.json`,
+                  `${cacheDir}/pot_screenshot_cut.png`,
+              ]);
+
+              if (result.status !== 0) {
+                  throw Error(result.stderr || result.stdout);
+              }
+
+              const lines = result.stdout.split(/\r?\n/);
+              const start = lines.findIndex((line) => line.includes('[Text]'));
+              if (start < 0) {
+                  throw Error(result.stderr || result.stdout);
+              }
+
+              return lines
+                  .slice(start + 1)
+                  .map((line) => line.replace(/^\[[A-Z]\]\s*\[[^\]]+\]\s*/, '').trim())
+                  .filter(Boolean)
+                  .join('\n');
+          }
+          '@ | Set-Content (Join-Path $stage "main.js") -Encoding UTF8
+
+          Copy-Item "source\LICENSE" (Join-Path $stage "OCR_ENGINE_LICENSE.txt") -Force
+
+          $potext = Join-Path $pwd "$pluginId.potext"
+          if (Test-Path -LiteralPath $potext) { Remove-Item -LiteralPath $potext -Force }
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $potext -CompressionLevel Optimal
+
+          Write-Output ("POTEXT=" + $potext)
+          Write-Output ("SIZE=" + (Get-Item -LiteralPath $potext).Length)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: potext
+          path: plugin.com.custom.ppocrv6ncnn.potext
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: plugin-v0.1
+          name: PP-OCRv6 ncnn Tiny Pot Plugin
+          files: plugin.com.custom.ppocrv6ncnn.potext
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
