@@ -4,6 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths-ignore:
+      - msvc-build-error.txt
 
 permissions:
   contents: write
@@ -53,6 +55,12 @@ jobs:
           & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" exe\pot_tts_engine.cpp /Fe:build\pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib" 2>&1 | Tee-Object -FilePath msvc-build.log
           if ($LASTEXITCODE -ne 0) {
             Get-Content msvc-build.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            Copy-Item msvc-build.log msvc-build-error.txt -Force
+            git config user.email "build@example.com"
+            git config user.name "gha-build"
+            git add msvc-build-error.txt
+            git commit -m "Save MSVC compile error"
+            git push
             exit $LASTEXITCODE
           }
 
