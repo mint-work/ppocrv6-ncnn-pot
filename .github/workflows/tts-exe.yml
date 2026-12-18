@@ -6,6 +6,7 @@ on:
     branches: [main, master]
     paths-ignore:
       - msvc-build-error.txt
+      - package-error.txt
 
 permissions:
   contents: write
@@ -74,7 +75,17 @@ jobs:
       - name: Build plugin packages
         shell: pwsh
         run: |
-          python tts/exe/package_plugins.py
+          python tts/exe/package_plugins.py 2>&1 | Tee-Object -FilePath package.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content package.log | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            git config user.email "build@example.com"
+            git config user.name "gha-build"
+            Copy-Item package.log package-error.txt -Force
+            git add package-error.txt
+            git commit -m "Save package error"
+            git push
+            exit $LASTEXITCODE
+          }
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
