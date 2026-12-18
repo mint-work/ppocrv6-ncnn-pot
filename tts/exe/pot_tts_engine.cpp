@@ -55,7 +55,7 @@ int main(int argc, char *argv[]) {
   config.max_num_sentences = 1;
   config.silence_scale = 0.2f;
 
-  std::string lex1, lex2, model1, det1, voc1, tok1;
+  std::string lex1, lex2, lexfull, model1, det1, voc1, tok1;
   if (engine == "kokoro") {
     std::filesystem::path dir = base / "kokoro-int8-multi-lang-v1_1";
     model1 = Join(dir, "model.int8.onnx");
@@ -66,7 +66,8 @@ int main(int argc, char *argv[]) {
     config.model.kokoro.tokens = tok1.c_str();
     lex1 = Join(dir, "lexicon-us-en.txt");
     lex2 = Join(dir, "lexicon-zh.txt");
-    config.model.kokoro.lexicon = (lex1 + "," + lex2).c_str();
+    lexfull = lex1 + "," + lex2;
+    config.model.kokoro.lexicon = lexfull.c_str();
     det1 = Join(dir, "phone-zh.fst") + "," + Join(dir, "date-zh.fst") +
            "," + Join(dir, "number-zh.fst");
     config.rule_fsts = det1.c_str();
