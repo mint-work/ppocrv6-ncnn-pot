@@ -1,0 +1,17 @@
+CL_EXIT=2
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+pot_tts_engine.cpp
+tts\exe\pot_tts_engine.cpp(107): error C2664: 'int32_t SherpaOnnxWriteWave(const float *,int32_t,int32_t,const char *)': cannot convert argument 1 from 'const _Elem *' to 'const float *'
+        with
+        [
+            _Elem=char
+        ]
+tts\exe\pot_tts_engine.cpp(107): note: Types pointed to are unrelated; conversion requires reinterpret_cast, C-style cast or parenthesized function-style cast
+D:\a\ppocrv6-ncnn-pot\ppocrv6-ncnn-pot\sherpa-sdk\sherpa-onnx-v2.0.4-win-x64-shared-MD-Release\include\sherpa-onnx/c-api/c-api.h(2951): note: see declaration of 'SherpaOnnxWriteWave'
+tts\exe\pot_tts_engine.cpp(107): note: while trying to match the argument list '(const _Elem *, const float *const , const int32_t, const int32_t)'
+        with
+        [
+            _Elem=char
+        ]
