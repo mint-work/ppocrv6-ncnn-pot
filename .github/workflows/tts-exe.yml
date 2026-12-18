@@ -14,6 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Download sherpa-onnx Windows SDK
         shell: pwsh
         run: |
@@ -38,14 +43,12 @@ jobs:
           Move-Item -LiteralPath tts\matcha\extract\matcha-icefall-zh-en -Destination tts\matcha\matcha-icefall-zh-en -Force
           Move-Item -LiteralPath tts\kokoro\extract\kokoro-int8-multi-lang-v1_1 -Destination tts\kokoro\kokoro-int8-multi-lang-v1_1 -Force
 
-      - name: Configure and build engine
+      - name: Compile engine with MSVC
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          cmake -S exe -B build -A x64 "-DSHERPA_ONNX_ROOT=$sdk" 2>&1 | Tee-Object -FilePath cmake-config.log
-          if ($LASTEXITCODE -ne 0) { Get-Content cmake-config.log; exit $LASTEXITCODE }
-          cmake --build build --config Release --parallel 2>&1 | Tee-Object -FilePath cmake-build.log
-          if ($LASTEXITCODE -ne 0) { Get-Content cmake-build.log; exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path build | Out-Null
+          cl /std:c++17 /EHsc /utf-8 /O2 /I "$sdk\include" exe\pot_tts_engine.cpp /Fe:build\pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
 
       - name: Build plugin packages
         shell: pwsh
@@ -53,7 +56,6 @@ jobs:
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
           $runtime = @(
             "sherpa-onnx-c-api.dll",
-            "sherpa-onnx-cxx-api.dll",
             "onnxruntime.dll",
             "onnxruntime_providers_shared.dll"
           )
@@ -68,7 +70,7 @@ jobs:
 
             Copy-Item "tts\$name\info.json" $stage -Force
             Copy-Item "tts\$name\icon.svg" $stage -Force
-            Copy-Item "build\Release\pot_tts_engine.exe" (Join-Path $stage "pot_tts_engine.exe") -Force
+            Copy-Item "build\pot_tts_engine.exe" (Join-Path $stage "pot_tts_engine.exe") -Force
             foreach ($dll in $runtime) { Copy-Item (Join-Path $sdk "lib\$dll") $stage -Force }
 
             if ($name -eq "matcha") {
@@ -96,7 +98,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: tts-exe-v0.1
+          tag_name: tts-exe-v0.2
           name: Pot TTS EXE Plugins
           files: plugin.com.custom.*.potext
         env:

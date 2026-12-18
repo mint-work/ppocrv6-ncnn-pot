@@ -1,11 +1,10 @@
-#include "sherpa-onnx/c-api/cxx-api.h"
+#include "sherpa-onnx/c-api/c-api.h"
 
+#include <cstring>
 #include <filesystem>
 #include <iostream>
-#include <stdexcept>
 #include <string>
-
-using namespace sherpa_onnx::cxx;
+#include <vector>
 
 static std::string Base64Decode(const std::string &input) {
   static const std::string table =
@@ -27,13 +26,6 @@ static std::string Base64Decode(const std::string &input) {
   return out;
 }
 
-static std::filesystem::path PluginDir(const char *argv0) {
-  std::filesystem::path p(argv0);
-  std::filesystem::path dir = p.parent_path();
-  if (dir.empty()) dir = std::filesystem::current_path();
-  return std::filesystem::absolute(dir);
-}
-
 static std::string Join(const std::filesystem::path &dir, const char *name) {
   return (dir / name).string();
 }
@@ -52,63 +44,73 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  std::filesystem::path base = PluginDir(argv[0]);
+  std::filesystem::path base =
+      std::filesystem::absolute(std::filesystem::path(argv[0]).parent_path());
 
-  try {
-    OfflineTtsConfig config;
-    config.model.num_threads = 2;
-    config.max_num_sentences = 1;
+  SherpaOnnxOfflineTtsConfig config;
+  std::memset(&config, 0, sizeof(config));
+  config.model.num_threads = 2;
+  config.model.debug = 0;
+  config.model.provider = "cpu";
+  config.max_num_sentences = 1;
+  config.silence_scale = 0.2f;
 
-    if (engine == "kokoro") {
-      std::filesystem::path dir = base / "kokoro-int8-multi-lang-v1_1";
-      config.model.kokoro.model = Join(dir, "model.int8.onnx");
-      config.model.kokoro.voices = Join(dir, "voices.bin");
-      config.model.kokoro.tokens = Join(dir, "tokens.txt");
-      config.model.kokoro.lexicon =
-          Join(dir, "lexicon-us-en.txt") + "," + Join(dir, "lexicon-zh.txt");
-      config.rule_fsts = Join(dir, "phone-zh.fst") + "," +
-                         Join(dir, "date-zh.fst") + "," +
-                         Join(dir, "number-zh.fst");
-    } else if (engine == "matcha") {
-      std::filesystem::path dir = base / "matcha-icefall-zh-en";
-      config.model.matcha.acoustic_model = Join(dir, "model-steps-3.onnx");
-      config.model.matcha.vocoder = Join(base, "vocos-16khz-univ.onnx");
-      config.model.matcha.lexicon = Join(dir, "lexicon.txt");
-      config.model.matcha.tokens = Join(dir, "tokens.txt");
-      config.rule_fsts = Join(dir, "phone-zh.fst") + "," +
-                         Join(dir, "date-zh.fst") + "," +
-                         Join(dir, "number-zh.fst");
-    } else {
-      std::cerr << "unknown engine: " << engine << "\n";
-      return 2;
-    }
+  std::string lex1, lex2, model1, det1, voc1, tok1;
+  if (engine == "kokoro") {
+    std::filesystem::path dir = base / "kokoro-int8-multi-lang-v1_1";
+    model1 = Join(dir, "model.int8.onnx");
+    config.model.kokoro.model = model1.c_str();
+    det1 = Join(dir, "voices.bin");
+    config.model.kokoro.voices = det1.c_str();
+    tok1 = Join(dir, "tokens.txt");
+    config.model.kokoro.tokens = tok1.c_str();
+    lex1 = Join(dir, "lexicon-us-en.txt");
+    lex2 = Join(dir, "lexicon-zh.txt");
+    config.model.kokoro.lexicon = (lex1 + "," + lex2).c_str();
+    det1 = Join(dir, "phone-zh.fst") + "," + Join(dir, "date-zh.fst") +
+           "," + Join(dir, "number-zh.fst");
+    config.rule_fsts = det1.c_str();
+  } else if (engine == "matcha") {
+    std::filesystem::path dir = base / "matcha-icefall-zh-en";
+    model1 = Join(dir, "model-steps-3.onnx");
+    config.model.matcha.acoustic_model = model1.c_str();
+    voc1 = Join(base, "vocos-16khz-univ.onnx");
+    config.model.matcha.vocoder = voc1.c_str();
+    tok1 = Join(dir, "tokens.txt");
+    config.model.matcha.tokens = tok1.c_str();
+    lex1 = Join(dir, "lexicon.txt");
+    config.model.matcha.lexicon = lex1.c_str();
+    det1 = Join(dir, "phone-zh.fst") + "," + Join(dir, "date-zh.fst") +
+           "," + Join(dir, "number-zh.fst");
+    config.rule_fsts = det1.c_str();
+  } else {
+    std::cerr << "unknown engine: " << engine << "\n";
+    return 2;
+  }
 
-    auto tts = OfflineTts::Create(config);
-    if (!tts.Get()) {
-      std::cerr << "failed to create TTS engine\n";
-      return 1;
-    }
-
-    GenerationConfig gen;
-    gen.sid = engine == "kokoro" ? 3 : 0;
-    gen.speed = 1.0f;
-
-    GeneratedAudio audio = tts.Generate(text, gen);
-    if (audio.samples.empty()) {
-      std::cerr << "generated audio is empty\n";
-      return 1;
-    }
-
-    Wave wave;
-    wave.samples = std::move(audio.samples);
-    wave.sample_rate = audio.sample_rate;
-    if (!WriteWave(output, wave)) {
-      std::cerr << "failed to write wave: " << output << "\n";
-      return 1;
-    }
-    return 0;
-  } catch (const std::exception &e) {
-    std::cerr << e.what() << "\n";
+  const SherpaOnnxOfflineTts *tts = SherpaOnnxCreateOfflineTts(&config);
+  if (!tts) {
+    std::cerr << "failed to create TTS engine\n";
     return 1;
   }
+
+  int32_t sid = engine == "kokoro" ? 3 : 0;
+  const SherpaOnnxGeneratedAudio *audio =
+      SherpaOnnxOfflineTtsGenerate(tts, text.c_str(), sid, 1.0f);
+  if (!audio || audio->n <= 0 || !audio->samples) {
+    std::cerr << "generated audio is empty\n";
+    if (audio) SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio);
+    SherpaOnnxDestroyOfflineTts(tts);
+    return 1;
+  }
+
+  int ok = SherpaOnnxWriteWave(output.c_str(), audio->samples, audio->n,
+                               audio->sample_rate);
+  SherpaOnnxDestroyOfflineTtsGeneratedAudio(audio);
+  SherpaOnnxDestroyOfflineTts(tts);
+  if (!ok) {
+    std::cerr << "failed to write wave: " << output << "\n";
+    return 1;
+  }
+  return 0;
 }
