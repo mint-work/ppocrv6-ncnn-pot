@@ -34,18 +34,22 @@ jobs:
         shell: pwsh
         run: |
           $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" tts\exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "SDK=$sdk"
+          & cl /std:c++17 /EHsc /utf-8 /O2 /I"$sdk\include" tts\exe\pot_tts_engine.cpp /Fe:pot_tts_engine.exe /link "$sdk\lib\sherpa-onnx-c-api.lib" 2>&1 | Tee-Object -FilePath compile-output.txt
+          $code = $LASTEXITCODE
+          Write-Host "CL_EXIT=$code"
+          "CL_EXIT=$code" | Out-File -FilePath compile-result.txt -Encoding utf8
+          Get-Content compile-output.txt | Out-File -FilePath compile-result.txt -Append -Encoding utf8
+          Get-Content compile-output.txt | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($code -ne 0) {
+            git config user.email "build@example.com"
+            git config user.name "gha-build"
+            git add -f compile-result.txt
+            git commit -m "Save compile error [skip ci]" || echo "no commit"
+            git push
+            exit $code
+          }
           Get-Item pot_tts_engine.exe | Select-Object FullName,Length
-
-      - name: Commit compiled EXE
-        shell: pwsh
-        run: |
-          git config user.email "build@example.com"
-          git config user.name "gha-build"
-          git add -f pot_tts_engine.exe
-          git commit -m "Add compiled TTS engine exe" || echo "no changes"
-          git push
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
