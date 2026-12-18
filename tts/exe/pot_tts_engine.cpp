@@ -89,10 +89,6 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  std::cerr << "DEBUG model=" << config.model.kokoro.model
-            << " voices=" << config.model.kokoro.voices
-            << " lexicon=" << config.model.kokoro.lexicon
-            << " rule_fsts=" << config.rule_fsts << "\n";
   const SherpaOnnxOfflineTts *tts = SherpaOnnxCreateOfflineTts(&config);
   if (!tts) {
     std::cerr << "failed to create TTS engine\n";
