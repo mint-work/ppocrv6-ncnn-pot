@@ -55,13 +55,13 @@ int main(int argc, char *argv[]) {
   config.max_num_sentences = 1;
   config.silence_scale = 0.2f;
 
-  std::string lex1, lex2, lexfull, model1, voices1, ruleFsts, voc1, tok1;
+  std::string lex1, lex2, lexfull, model1, kokoroVoices, ruleFsts, voc1, tok1;
   if (engine == "kokoro") {
     std::filesystem::path dir = base / "kokoro-int8-multi-lang-v1_1";
     model1 = Join(dir, "model.int8.onnx");
     config.model.kokoro.model = model1.c_str();
-    voices1 = Join(dir, "voices.bin");
-    config.model.kokoro.voices = voices1.c_str();
+    kokoroVoices = Join(dir, "voices.bin");
+    config.model.kokoro.voices = kokoroVoices.c_str();
     tok1 = Join(dir, "tokens.txt");
     config.model.kokoro.tokens = tok1.c_str();
     lex1 = Join(dir, "lexicon-us-en.txt");
@@ -89,6 +89,10 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
+  std::cerr << "DEBUG model=" << config.model.kokoro.model
+            << " voices=" << config.model.kokoro.voices
+            << " lexicon=" << config.model.kokoro.lexicon
+            << " rule_fsts=" << config.rule_fsts << "\n";
   const SherpaOnnxOfflineTts *tts = SherpaOnnxCreateOfflineTts(&config);
   if (!tts) {
     std::cerr << "failed to create TTS engine\n";
