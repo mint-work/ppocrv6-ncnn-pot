@@ -1,0 +1,14 @@
+{
+  "id": "plugin.com.custom.matcha_zh_en_tts",
+  "plugin_type": "tts",
+  "icon": "icon.svg",
+  "display": "Matcha 中英 TTS",
+  "homepage": "https://github.com/k2-fsa/sherpa-onnx",
+  "needs": [],
+  "language": {
+    "auto": "zh",
+    "zh_cn": "zh",
+    "zh_tw": "zh",
+    "en": "en"
+  }
+}

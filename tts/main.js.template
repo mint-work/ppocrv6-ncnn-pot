@@ -1,0 +1,17 @@
+async function tts(text, lang, options = {}) {
+    const { utils } = options;
+    const { run, readBinaryFile, cacheDir, pluginDir } = utils;
+    const textB64 = typeof Buffer !== "undefined"
+        ? Buffer.from(text, "utf-8").toString("base64")
+        : btoa(unescape(encodeURIComponent(text)));
+    const wavPath = `${cacheDir}/pot_tts_MATCHA_ENGINE.wav`;
+    const result = await run(`${pluginDir}/pot_tts_engine.exe`, [
+        "MATCHA_ENGINE",
+        textB64,
+        wavPath,
+    ]);
+    if (result.status !== 0) {
+        throw Error(result.stderr || result.stdout);
+    }
+    return await readBinaryFile(wavPath);
+}

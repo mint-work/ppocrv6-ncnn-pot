@@ -1,0 +1,101 @@
+name: Build Pot TTS EXE Plugins
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download sherpa-onnx Windows SDK
+        shell: pwsh
+        run: |
+          $url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-v2.0.4-win-x64-shared-MD-Release.tar.bz2"
+          Invoke-WebRequest -Uri $url -OutFile sherpa-sdk.tar.bz2 -UseBasicParsing
+          New-Item -ItemType Directory -Force -Path sherpa-sdk | Out-Null
+          tar -xjf sherpa-sdk.tar.bz2 -C sherpa-sdk
+
+      - name: Download TTS models
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path tts\matcha,tts\kokoro | Out-Null
+          $matcha = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2"
+          $vocos = "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx"
+          $kokoro = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_1.tar.bz2"
+          Invoke-WebRequest -Uri $matcha -OutFile matcha.tar.bz2 -UseBasicParsing
+          Invoke-WebRequest -Uri $vocos -OutFile tts\matcha\vocos-16khz-univ.onnx -UseBasicParsing
+          Invoke-WebRequest -Uri $kokoro -OutFile kokoro.tar.bz2 -UseBasicParsing
+          New-Item -ItemType Directory -Force -Path tts\matcha\extract,tts\kokoro\extract | Out-Null
+          tar -xjf matcha.tar.bz2 -C tts\matcha\extract
+          tar -xjf kokoro.tar.bz2 -C tts\kokoro\extract
+          Move-Item -LiteralPath tts\matcha\extract\matcha-icefall-zh-en -Destination tts\matcha\matcha-icefall-zh-en -Force
+          Move-Item -LiteralPath tts\kokoro\extract\kokoro-int8-multi-lang-v1_1 -Destination tts\kokoro\kokoro-int8-multi-lang-v1_1 -Force
+
+      - name: Configure and build engine
+        shell: pwsh
+        run: |
+          $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
+          cmake -S exe -B build -A x64 "-DSHERPA_ONNX_ROOT=$sdk"
+          cmake --build build --config Release --parallel
+
+      - name: Build plugin packages
+        shell: pwsh
+        run: |
+          $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
+          $runtime = @(
+            "sherpa-onnx-c-api.dll",
+            "sherpa-onnx-cxx-api.dll",
+            "onnxruntime.dll",
+            "onnxruntime_providers_shared.dll"
+          )
+          $template = Get-Content -LiteralPath tts/main.js.template -Raw
+
+          foreach ($name in @("matcha", "kokoro")) {
+            $id = if ($name -eq "matcha") { "plugin.com.custom.matcha_zh_en_tts" } else { "plugin.com.custom.kokoro_v11_tts" }
+            $engine = if ($name -eq "matcha") { "matcha" } else { "kokoro" }
+            $stage = Join-Path $pwd "stage\$id"
+            if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+            Copy-Item "tts\$name\info.json" $stage -Force
+            Copy-Item "tts\$name\icon.svg" $stage -Force
+            Copy-Item "build\Release\pot_tts_engine.exe" (Join-Path $stage "pot_tts_engine.exe") -Force
+            foreach ($dll in $runtime) { Copy-Item (Join-Path $sdk "lib\$dll") $stage -Force }
+
+            if ($name -eq "matcha") {
+              Copy-Item -Recurse "tts\matcha\matcha-icefall-zh-en" (Join-Path $stage "matcha-icefall-zh-en") -Force
+              Copy-Item "tts\matcha\vocos-16khz-univ.onnx" $stage -Force
+            } else {
+              Copy-Item -Recurse "tts\kokoro\kokoro-int8-multi-lang-v1_1" (Join-Path $stage "kokoro-int8-multi-lang-v1_1") -Force
+            }
+
+            $js = $template.Replace("MATCHA_ENGINE", $engine)
+            Set-Content -LiteralPath (Join-Path $stage "main.js") -Value $js -Encoding UTF8
+
+            $zip = Join-Path $pwd "$id.zip"
+            if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+            Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+            Move-Item -LiteralPath $zip -Destination (Join-Path $pwd "$id.potext") -Force
+          }
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tts-exe-plugins
+          path: plugin.com.custom.*.potext
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tts-exe-v0.1
+          name: Pot TTS EXE Plugins
+          files: plugin.com.custom.*.potext
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

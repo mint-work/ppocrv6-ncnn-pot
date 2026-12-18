@@ -1,0 +1,14 @@
+{
+  "id": "plugin.com.custom.kokoro_v11_tts",
+  "plugin_type": "tts",
+  "icon": "icon.svg",
+  "display": "Kokoro v1.1 中英 TTS",
+  "homepage": "https://github.com/k2-fsa/sherpa-onnx",
+  "needs": [],
+  "language": {
+    "auto": "zh",
+    "zh_cn": "zh",
+    "zh_tw": "zh",
+    "en": "en"
+  }
+}
