@@ -74,41 +74,7 @@ jobs:
       - name: Build plugin packages
         shell: pwsh
         run: |
-          $sdk = (Get-ChildItem -LiteralPath sherpa-sdk -Directory | Select-Object -First 1).FullName
-          $runtime = @(
-            "sherpa-onnx-c-api.dll",
-            "onnxruntime.dll",
-            "onnxruntime_providers_shared.dll"
-          )
-          $template = Get-Content -LiteralPath tts/main.js.template -Raw
-
-          foreach ($name in @("matcha", "kokoro")) {
-            $id = if ($name -eq "matcha") { "plugin.com.custom.matcha_zh_en_tts" } else { "plugin.com.custom.kokoro_v11_tts" }
-            $engine = if ($name -eq "matcha") { "matcha" } else { "kokoro" }
-            $stage = Join-Path $pwd "stage\$id"
-            if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-            New-Item -ItemType Directory -Force -Path $stage | Out-Null
-
-            Copy-Item "tts\$name\info.json" $stage -Force
-            Copy-Item "tts\$name\icon.svg" $stage -Force
-            Copy-Item "build\pot_tts_engine.exe" (Join-Path $stage "pot_tts_engine.exe") -Force
-            foreach ($dll in $runtime) { Copy-Item (Join-Path $sdk "lib\$dll") $stage -Force }
-
-            if ($name -eq "matcha") {
-              Copy-Item -Recurse "tts\matcha\matcha-icefall-zh-en" (Join-Path $stage "matcha-icefall-zh-en") -Force
-              Copy-Item "tts\matcha\vocos-16khz-univ.onnx" $stage -Force
-            } else {
-              Copy-Item -Recurse "tts\kokoro\kokoro-int8-multi-lang-v1_1" (Join-Path $stage "kokoro-int8-multi-lang-v1_1") -Force
-            }
-
-            $js = $template.Replace("MATCHA_ENGINE", $engine)
-            Set-Content -LiteralPath (Join-Path $stage "main.js") -Value $js -Encoding UTF8
-
-            $zip = Join-Path $pwd "$id.zip"
-            if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-            Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
-            Move-Item -LiteralPath $zip -Destination (Join-Path $pwd "$id.potext") -Force
-          }
+          python tts/exe/package_plugins.py
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
